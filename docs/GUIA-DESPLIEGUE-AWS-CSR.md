@@ -78,27 +78,27 @@ los datos a la API. Por eso:
 
 EC2 → **Security Groups** → *Create security group* (en la VPC por defecto). Crear los tres:
 
-**`sg-andesstay-apps`** (para ec2-apps)
+**`andesstay-apps-sg`** (para ec2-apps)
 
 | Tipo | Puerto | Origen | Para qué |
 |---|---|---|---|
 | SSH | 22 | Mi IP | Administrar |
 | TCP personalizado | 8080 | 0.0.0.0/0 | API Gateway llama al BFF (las IP de API Gateway no son fijas) |
 
-**`sg-andesstay-mq`** (para ec2-mq)
+**`andesstay-mq-sg`** (para ec2-mq)
 
 | Tipo | Puerto | Origen | Para qué |
 |---|---|---|---|
 | SSH | 22 | Mi IP | Administrar |
-| TCP personalizado | 5672-5673 | `sg-andesstay-apps` | AMQP de los microservicios (nodo 1 y nodo 2) |
+| TCP personalizado | 5672-5673 | `andesstay-apps-sg` | AMQP de los microservicios (nodo 1 y nodo 2) |
 | TCP personalizado | 15672-15673 | Mi IP | Consola web de RabbitMQ (nodo 1 y nodo 2) |
 
-**`sg-andesstay-kafka`** (para ec2-kafka)
+**`andesstay-kafka-sg`** (para ec2-kafka)
 
 | Tipo | Puerto | Origen | Para qué |
 |---|---|---|---|
 | SSH | 22 | Mi IP | Administrar |
-| TCP personalizado | 9092-9094 | `sg-andesstay-apps` | Los 3 brokers |
+| TCP personalizado | 9092-9094 | `andesstay-apps-sg` | Los 3 brokers |
 | TCP personalizado | 8090 | Mi IP | Kafka UI |
 
 > No se abren 2181/2888/3888 (ZooKeeper), 29092 (entre brokers) ni 25672/4369 (clúster RabbitMQ):
@@ -114,9 +114,9 @@ EC2 → **Launch instances**, una por cada fila:
 
 | Nombre | AMI | Tipo | Disco | Security group |
 |---|---|---|---|---|
-| `ec2-mq` | Ubuntu Server 24.04 LTS | t3.small (o t3.medium) | 20 GB gp3 | `sg-andesstay-mq` |
-| `ec2-kafka` | Ubuntu Server 24.04 LTS | **t3.large** (8 GB RAM) | 30 GB gp3 | `sg-andesstay-kafka` |
-| `ec2-apps` | Ubuntu Server 24.04 LTS | **t3.large** (8 GB RAM) | 30 GB gp3 | `sg-andesstay-apps` |
+| `ec2-mq` | Ubuntu Server 24.04 LTS | t3.small (o t3.medium) | 20 GB gp3 | `andesstay-mq-sg` |
+| `ec2-kafka` | Ubuntu Server 24.04 LTS | **t3.large** (8 GB RAM) | 30 GB gp3 | `andesstay-kafka-sg` |
+| `ec2-apps` | Ubuntu Server 24.04 LTS | **t3.large** (8 GB RAM) | 30 GB gp3 | `andesstay-apps-sg` |
 
 - *Key pair*: `vockey` (Learner Lab) o la que tengan.
 - *Network settings*: VPC por defecto, **Auto-assign public IP: Enable**.
@@ -575,7 +575,7 @@ docker compose -f apps/compose.yml --env-file .env up -d --build report
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| API Gateway responde `503 Service Unavailable` / `500` | El BFF está apagado, el puerto 8080 no está abierto o la IP de la integración está mal | `curl http://<IP>:8080/actuator/health`; revisar `sg-andesstay-apps` y la URL de la integración |
+| API Gateway responde `503 Service Unavailable` / `500` | El BFF está apagado, el puerto 8080 no está abierto o la IP de la integración está mal | `curl http://<IP>:8080/actuator/health`; revisar `andesstay-apps-sg` y la URL de la integración |
 | Siempre `401 Unauthorized` aunque haya token | `iss` o `aud` no calzan con el authorizer | Decodificar el token en jwt.ms. `iss` debe ser `https://login.microsoftonline.com/<tenant>/v2.0`. Si sale `https://sts.windows.net/...` el token es v1: en Azure, app de la **API** → *Manifest* → `"requestedAccessTokenVersion": 2` |
 | Error de CORS en la consola del navegador | Falta el origen en API Gateway o en `CORS_ALLOWED_ORIGINS` del BFF | Paso 12. El origen va exacto, con `https://` y sin `/` final |
 | El *preflight* `OPTIONS` responde 401 | El authorizer se aplicó a OPTIONS | Revisar que CORS esté configurado (8.4); si sigue, crear la ruta `OPTIONS /api/{proxy+}` **sin** autorización con la integración `bff-api` |

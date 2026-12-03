@@ -1,0 +1,109 @@
+# =====================================================================
+# AndesStay - AWS API Gateway (HTTP API) en formato OpenAPI 3.0
+#
+# Para levantar la API en tu propia sesión de AWS Academy:
+#   1. Reemplaza <ELASTIC_IP_EC2_APPS> por la Elastic IP de tu EC2 "ec2-apps" (3 veces)
+#      y agrega en allowOrigins (al final) la URL de tu frontend en Amplify.
+#   2. API Gateway -> Create API -> HTTP API -> Import -> sube este archivo.
+#   3. Stages -> Create -> nombre "$default" con "Enable automatic deployment".
+#   4. Copia el "Invoke URL" (https://<ID>.execute-api.us-east-1.amazonaws.com)
+#      en frontend-andesstay/src/environments/environment.production.ts (+ "/api").
+#
+# Para exportarla después: API Gateway -> tu API -> Export -> OpenAPI 3.0 (YAML).
+#
+# Rutas:
+#   ANY /api/public/{proxy+} -> BFF sin token (estado y registro públicos)
+#   ANY /api/{proxy+}        -> BFF con JWT Authorizer de Azure AD
+#   OPTIONS /api/{proxy+}    -> sin token (preflight CORS del navegador)
+# API Gateway elige siempre la ruta más específica: /api/public/... no pide token.
+# =====================================================================
+openapi: "3.0.1"
+info:
+  title: "andesstay-api"
+  version: "1.0"
+  description: "API Manager de AndesStay: valida el JWT de Azure AD y enruta al BFF."
+
+paths:
+  /api/{proxy+}:
+    x-amazon-apigateway-any-method:
+      parameters:
+        - name: "proxy+"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security:
+        - azure-andesstay: []
+      x-amazon-apigateway-integration:
+        type: "http_proxy"
+        httpMethod: "ANY"
+        uri: "http://<ELASTIC_IP_EC2_APPS>:8080/api/{proxy}"
+        payloadFormatVersion: "1.0"
+        connectionType: "INTERNET"
+        timeoutInMillis: 30000
+    # Preflight CORS: el navegador manda OPTIONS SIN token antes de cada llamada.
+    # Sin esta ruta el OPTIONS caería en "ANY" (con JWT) y respondería 401.
+    options:
+      parameters:
+        - name: "proxy+"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      x-amazon-apigateway-integration:
+        type: "http_proxy"
+        httpMethod: "ANY"
+        uri: "http://<ELASTIC_IP_EC2_APPS>:8080/api/{proxy}"
+        payloadFormatVersion: "1.0"
+        connectionType: "INTERNET"
+        timeoutInMillis: 30000
+
+  /api/public/{proxy+}:
+    x-amazon-apigateway-any-method:
+      parameters:
+        - name: "proxy+"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      x-amazon-apigateway-integration:
+        type: "http_proxy"
+        httpMethod: "ANY"
+        uri: "http://<ELASTIC_IP_EC2_APPS>:8080/api/public/{proxy}"
+        payloadFormatVersion: "1.0"
+        connectionType: "INTERNET"
+        timeoutInMillis: 30000
+
+components:
+  securitySchemes:
+    # JWT Authorizer: valida firma (llaves públicas de Azure), issuer, audience y expiración.
+    # Si el token no es válido responde 401 y la petición NO llega a la EC2.
+    azure-andesstay:
+      type: "oauth2"
+      flows: {}
+      x-amazon-apigateway-authorizer:
+        type: "jwt"
+        identitySource: "$request.header.Authorization"
+        jwtConfiguration:
+          issuer: "https://login.microsoftonline.com/4fe52189-087c-4613-8660-500431cc0eb9/v2.0"
+          audience:
+            - "85237aa5-9ece-48d3-8767-9698df0efefa"
+            - "api://85237aa5-9ece-48d3-8767-9698df0efefa"
+
+# CORS: API Gateway responde los preflight OPTIONS y agrega los headers CORS.
+# Agrega aquí la URL de tu CloudFront (https://xxxx.cloudfront.net, sin "/" final).
+x-amazon-apigateway-cors:
+  allowOrigins:
+    - "http://localhost:4200"
+  allowHeaders:
+    - "authorization"
+    - "content-type"
+  allowMethods:
+    - "GET"
+    - "POST"
+    - "PUT"
+    - "PATCH"
+    - "DELETE"
+    - "OPTIONS"
+  maxAge: 300
+  allowCredentials: false
