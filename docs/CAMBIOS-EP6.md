@@ -88,3 +88,23 @@ git push -u origin main
 ```
 
 Antes de hacer `git add`, revisar que **no** aparezca ningún archivo `.env` ni carpetas `data/` o `target/`.
+
+## Ajustes para la EFT
+
+Revisión contra la pauta del encargo y de la presentación:
+
+- **ms-andesstay-kafka-admin**: ahora también **modifica** tópicos y configuraciones (la pauta pide crear,
+  modificar y eliminar): `PATCH /api/kafka/topics/{name}/partitions` (aumentar particiones),
+  `GET|PATCH /api/kafka/topics/{name}/configs` y `DELETE /api/kafka/topics/{name}/configs/{key}`
+  (volver al valor por defecto). Pruebas de la API (401/403/400) y una prueba contra el Kafka real
+  (`KAFKA_LIVE_TEST=true`). Colección de Postman actualizada.
+- **notify, catalog y report**: `DeadLetterListener` lee su DLQ y **registra en el log** cada mensaje no
+  entregado (cola de origen, motivo `x-death`, contenido). Variables `DLQ_LOGGER_ENABLED` y `DLQ_HOLD_MS`.
+- **ms-andesstay-rabbit-admin**: pruebas de la API (401/403/400, crear cola/exchange/binding y eliminar
+  binding) y una prueba contra el clúster real (`RABBIT_LIVE_TEST=true`).
+- **ms-andesstay-bff**: prueba por HTTP real de los headers del proxy: reenvía `Authorization`, el cuerpo y
+  `PATCH`; manda la IP del usuario en `X-Forwarded-For` (desde el header `Forwarded` de API Gateway) y
+  devuelve `Content-Type` y `Location`.
+- **Pruebas**: `src/test/resources/application.properties` en los servicios con mensajería para que
+  `mvnw test` no dependa de un RabbitMQ o Kafka levantado (antes fallaban si el broker estaba arriba con
+  otra clave).

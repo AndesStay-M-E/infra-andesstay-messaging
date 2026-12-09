@@ -85,7 +85,10 @@ docker exec rabbitmq-1 rabbitmqctl list_bindings source_name destination_name ro
   Si se confirman varias seguidas, las siguientes quedan como **Ready** (prefetch = 1).
 - **DLQ**: *Exchanges* → `cmd.direct` → *Publish message* → routing key `email.send`, propiedad
   `content_type=application/json` y el JSON con `"recipient":"correo-invalido"` (está en el README de
-  infra) → el mensaje termina en `q.cmd.email.dlq`.
+  infra) → el mensaje termina en `q.cmd.email.dlq`. Ahí queda ~15 s (Unacked) y el lector de la DLQ de
+  notify lo **registra en el log** con su cola de origen y motivo:
+  `docker compose -f apps/compose.yml logs notify | grep DLQ` → `DLQ mensaje no entregado dlq=q.cmd.email.dlq colaOrigen=q.cmd.email motivo=rejected ...`.
+  Para que los mensajes se queden acumulados en la DLQ, levantar con `DLQ_LOGGER_ENABLED=false`.
 - **Direct vs topic**: confirmar usa `cmd.direct` (keys exactas `email.send`, `housekeeping.ticket`,
   `voucher.gen`); checkout usa `cmd.topic` (`email.checkout`, `housekeeping.clean.3`, `voucher.boleta`), que
   llegan por los patrones `email.*`, `housekeeping.#` y `voucher.*`.
